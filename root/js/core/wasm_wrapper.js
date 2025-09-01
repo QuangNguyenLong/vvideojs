@@ -1,4 +1,4 @@
-import createWasmDecoder from 'https://filrg.github.io/pcs/pcs_wasm.js';
+import createWasmDecoder from 'https://www.ansalab.edu.vn/pcs/pcs_wasm.js';
 
 export async function loadWasmDecoder() {
     const Module = await pcs_wasm_init();
