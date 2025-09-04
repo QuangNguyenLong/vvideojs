@@ -59,7 +59,7 @@ function makeSegmentUrl(module, index, bitrates, currBw) {
     );
 
     module.wasmFree(seqVersPtr);
-    return `https://quangnguyenlong.github.io/volumetric-video-demo/0.seg${paddedIndex}.r${jsVersions[0]}.bin?nocache=${Date.now()}`;
+    return `https://quangnguyenlong.github.io/longdress-8i-VFBv2-storage/0.seg${paddedIndex}.r${jsVersions[0]}.bin?nocache=${Date.now()}`;
 }
 
 function decode_video_segment_to_frames_loop() {
