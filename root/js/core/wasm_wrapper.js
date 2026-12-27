@@ -166,8 +166,8 @@ export class WasmDecoder {
     wasmPcsFrameGetSize(pcPtr) {
         return this._api.wasm_pcs_frame_get_size(pcPtr);
     }
-    wasmFree() {
-        return this._api.wasm_free();
+    wasmFree(ptr) {
+        return this._api.wasm_free(ptr);
     }
     wasmMalloc(size) {
         return this._api.wasm_malloc(size);
