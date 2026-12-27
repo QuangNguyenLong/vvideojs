@@ -47,10 +47,17 @@ export class VideoDecoder {
                 colors: colorsCopy,
                 size,
             });
+
+            // the shim's C side leaks these (pcc_multiple_decode owns them and
+            // never frees); each is its own malloc block, so free() it here
+            this.wasm.wasmFree(positionsPtr);
+            this.wasm.wasmFree(colorsPtr);
         }
 
         gof.size = numFrames;
 
+        // frames above are copies — release the WASM-side GoF and inputs
+        this.wasm.wasmFree(dataPtr);
         this.wasm.wasmFree(numPtr);
         this.wasm.wasmFree(rbufPtr);
     }

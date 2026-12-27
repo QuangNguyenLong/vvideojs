@@ -2,542 +2,308 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Point Cloud Viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#05060d">
+  <title>vvideojs — dynamic point cloud player</title>
   <style>
-    html, body {
-      margin: 0;
-      padding: 0;
-      overflow: hidden;
-      font-family: Arial, sans-serif;
-      height: 100%;
-      width: 100%;
+    :root {
+      --bg0: #0b0e1a; --bg1: #05060d;
+      --glass: rgba(16, 20, 36, 0.55);
+      --glass-brd: rgba(255, 255, 255, 0.09);
+      --txt: #e8ecf8; --dim: #8b93b0;
+      --acc1: #22d3ee; --acc2: #a78bfa;
+      --l0: #f87171; --l1: #fb923c; --l2: #facc15; --l3: #4ade80; --l4: #22d3ee;
     }
-    
-    canvas {
-      display: block;
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-    }
-
-    /* Virtual Controls Container */
-    .virtual-controls {
-      position: fixed;
-      bottom: 20px;
-      left: 20px;
-      z-index: 1000;
-      display: flex;
-      gap: 20px;
-      align-items: flex-end;
-    }
-
-    .virtual-controls-right {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      z-index: 1000;
-      display: flex;
-      gap: 20px;
-      align-items: flex-end;
-    }
-
-    /* Joystick Container */
-    .joystick-container {
-      position: relative;
-      width: 120px;
-      height: 120px;
-    }
-
-    .joystick-base {
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.1);
-      border: 3px solid rgba(255, 255, 255, 0.3);
-      position: absolute;
-      backdrop-filter: blur(10px);
-    }
-
-    .joystick-knob {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.8);
-      border: 2px solid rgba(255, 255, 255, 0.9);
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      cursor: pointer;
-      transition: background 0.1s ease;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      background: radial-gradient(120% 90% at 50% 10%, var(--bg0) 0%, var(--bg1) 70%);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: var(--txt);
       touch-action: none;
+      user-select: none; -webkit-user-select: none;
+    }
+    #glcanvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+    #glcanvas:active { cursor: grabbing; }
+    #vignette {
+      position: fixed; inset: 0; pointer-events: none;
+      background: radial-gradient(90% 90% at 50% 45%, transparent 55%, rgba(0,0,0,0.5) 100%);
+    }
+    #crosshair {
+      position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px;
+      border-radius: 50%; background: rgba(255,255,255,0.55); pointer-events: none;
+      box-shadow: 0 0 6px rgba(34,211,238,0.8);
     }
 
-    .joystick-knob:active {
-      background: rgba(255, 255, 255, 1);
+    .glass {
+      background: var(--glass);
+      border: 1px solid var(--glass-brd);
+      border-radius: 14px;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.35);
+    }
+    .hud { position: fixed; z-index: 10; transition: opacity .25s ease; }
+    body.no-ui .hud, body.no-ui .panel, body.no-ui #playerbar, body.no-ui .stick, body.no-ui #crosshair, body.no-ui #toast {
+      opacity: 0 !important; pointer-events: none !important;
     }
 
-    /* WASD Buttons */
-    .wasd-container {
-      display: grid;
-      grid-template-areas: 
-        ". w ."
-        "a s d";
-      gap: 5px;
-      grid-template-columns: 50px 50px 50px;
-      grid-template-rows: 50px 50px;
+    /* ---- top bar ---- */
+    #topbar { top: 14px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; pointer-events: none; }
+    #topbar > * { pointer-events: auto; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 9px 14px; }
+    .brand .logo {
+      width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--acc1), var(--acc2));
+      color: #041018; font-size: 15px; font-weight: 800;
+    }
+    .brand h1 { font-size: 13.5px; font-weight: 700; letter-spacing: .3px; }
+    .brand p { font-size: 10.5px; color: var(--dim); margin-top: 1px; }
+    .top-right { display: flex; gap: 8px; align-items: center; }
+    .pill {
+      display: flex; align-items: center; gap: 8px; padding: 9px 13px;
+      color: var(--txt); font-size: 12px; font-weight: 600; cursor: pointer;
+      transition: transform .15s ease, border-color .15s ease; font-family: inherit;
+    }
+    .pill:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.22); }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--l3); box-shadow: 0 0 8px currentColor; }
+    .icon {
+      width: 36px; height: 36px; display: grid; place-items: center;
+      color: var(--txt); font-size: 15px; cursor: pointer;
+      transition: transform .15s ease, border-color .15s ease; font-family: inherit;
+    }
+    .icon:hover { transform: translateY(-1px); border-color: rgba(255,255,255,0.22); }
+    .icon.active { border-color: var(--acc1); box-shadow: 0 0 12px rgba(34,211,238,0.25); }
+
+    /* ---- side panels ---- */
+    .panel {
+      position: fixed; z-index: 11; top: 66px; right: 14px; width: 296px;
+      padding: 14px 16px; transition: transform .28s cubic-bezier(.2,.8,.2,1), opacity .25s ease;
+    }
+    .panel.hidden-r { transform: translateX(330px); opacity: 0; pointer-events: none; }
+    .panel h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--dim); display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .chip {
+      font-size: 9.5px; letter-spacing: 1px; padding: 3px 8px; border-radius: 20px;
+      background: rgba(34,211,238,0.14); color: var(--acc1); border: 1px solid rgba(34,211,238,0.35);
+    }
+    .chip.manual { background: rgba(250,204,21,0.12); color: var(--l2); border-color: rgba(250,204,21,0.35); }
+    #spark { width: 100%; height: 64px; border-radius: 8px; background: rgba(0,0,0,0.28); margin-bottom: 10px; }
+    .rows { display: flex; flex-direction: column; gap: 6px; }
+    .row { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); }
+    .row b { color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .buf { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 11px; color: var(--dim); }
+    .buf .track { flex: 1; height: 5px; border-radius: 4px; background: rgba(255,255,255,0.08); overflow: hidden; }
+    .buf .track div { height: 100%; width: 50%; border-radius: 4px; background: linear-gradient(90deg, var(--acc1), var(--acc2)); transition: width .2s ease; }
+    .buf b { color: var(--txt); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+
+    /* settings controls */
+    .ctl { margin-bottom: 12px; }
+    .ctl label { display: block; font-size: 11px; color: var(--dim); margin-bottom: 6px; }
+    .seg { display: flex; gap: 4px; background: rgba(0,0,0,0.25); border-radius: 9px; padding: 3px; }
+    .seg button {
+      flex: 1; border: 0; background: transparent; color: var(--dim); font-size: 11px; font-weight: 600;
+      padding: 6px 0; border-radius: 7px; cursor: pointer; transition: all .15s ease; font-family: inherit;
+    }
+    .seg button.on { background: linear-gradient(135deg, rgba(34,211,238,0.25), rgba(167,139,250,0.25)); color: var(--txt); }
+    .seg button:hover:not(.on) { color: var(--txt); }
+    input[type=range] { width: 100%; accent-color: var(--acc1); cursor: pointer; }
+    select {
+      width: 100%; background: rgba(0,0,0,0.3); color: var(--txt); border: 1px solid var(--glass-brd);
+      border-radius: 8px; padding: 7px 9px; font-size: 12px; font-family: inherit; cursor: pointer;
+    }
+    .check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--txt); cursor: pointer; margin-bottom: 8px; }
+    .check input { accent-color: var(--acc1); width: 15px; height: 15px; cursor: pointer; }
+
+    /* ---- player bar ---- */
+    #playerbar {
+      bottom: 18px; left: 50%; transform: translateX(-50%);
+      width: min(720px, calc(100% - 28px));
+      display: flex; align-items: center; gap: 12px; padding: 9px 14px;
+    }
+    #playerbar .icon { width: 34px; height: 34px; border: 0; background: transparent; box-shadow: none; font-size: 16px; }
+    #playerbar .icon:hover { background: rgba(255,255,255,0.07); transform: none; }
+    #playerbar span { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #seek { flex: 1; height: 22px; display: flex; align-items: center; position: relative; }
+    #seekTrack { width: 100%; height: 4px; border-radius: 3px; background: rgba(255,255,255,0.1); position: relative; }
+    #seekFill { height: 100%; width: 0%; border-radius: 3px; background: linear-gradient(90deg, var(--acc1), var(--acc2)); transition: width .1s linear; }
+    #seekKnob {
+      position: absolute; top: 50%; left: 0%; width: 10px; height: 10px; margin: -5px 0 0 -5px;
+      border-radius: 50%; background: #fff; box-shadow: 0 0 8px rgba(34,211,238,0.9);
+      transition: left .1s linear;
     }
 
-    /* IJKL Buttons */
-    .ijkl-container {
-      display: grid;
-      grid-template-areas: 
-        ". i ."
-        "j k l";
-      gap: 5px;
-      grid-template-columns: 50px 50px 50px;
-      grid-template-rows: 50px 50px;
+    /* ---- joysticks ---- */
+    .stick {
+      position: fixed; z-index: 10; bottom: 26px; width: 128px; height: 128px; border-radius: 50%;
+      background: rgba(255,255,255,0.045); border: 2px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      transition: opacity .25s ease; touch-action: none;
     }
-
-    .wasd-btn, .ijkl-btn {
-      width: 50px;
-      height: 50px;
-      border: 2px solid rgba(255, 255, 255, 0.3);
-      background: rgba(255, 255, 255, 0.1);
-      color: white;
-      font-size: 18px;
-      font-weight: bold;
-      border-radius: 8px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      backdrop-filter: blur(10px);
-      transition: all 0.1s ease;
-      user-select: none;
-      touch-action: manipulation;
+    .stick.hidden { opacity: 0; pointer-events: none; }
+    #stickL { left: 22px; } #stickR { right: 22px; }
+    .stick .knob {
+      position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px;
+      border-radius: 50%; background: linear-gradient(135deg, rgba(34,211,238,0.85), rgba(167,139,250,0.85));
+      box-shadow: 0 4px 14px rgba(0,0,0,0.4), 0 0 14px rgba(34,211,238,0.35);
+      pointer-events: none;
     }
+    .stick .tag { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 9.5px; letter-spacing: 1px; color: var(--dim); }
 
-    .wasd-btn:hover, .ijkl-btn:hover {
-      background: rgba(255, 255, 255, 0.2);
-      border-color: rgba(255, 255, 255, 0.5);
+    /* ---- toast ---- */
+    #toast {
+      position: fixed; z-index: 12; top: 68px; left: 50%; transform: translate(-50%, -10px);
+      padding: 8px 16px; font-size: 12px; font-weight: 600; border-radius: 30px;
+      opacity: 0; pointer-events: none; transition: all .22s ease;
     }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+    #toast.up { color: var(--l4); border-color: rgba(34,211,238,0.4); }
+    #toast.down { color: var(--l1); border-color: rgba(251,146,60,0.4); }
 
-    .wasd-btn:active, .wasd-btn.pressed,
-    .ijkl-btn:active, .ijkl-btn.pressed {
-      background: rgba(255, 255, 255, 0.4);
-      border-color: rgba(255, 255, 255, 0.8);
-      transform: scale(0.95);
+    /* ---- help overlay ---- */
+    #helpOverlay {
+      position: fixed; inset: 0; z-index: 20; display: grid; place-items: center;
+      background: rgba(3,4,10,0.6); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      transition: opacity .25s ease;
     }
-
-    .wasd-btn[data-key="w"] { grid-area: w; }
-    .wasd-btn[data-key="a"] { grid-area: a; }
-    .wasd-btn[data-key="s"] { grid-area: s; }
-    .wasd-btn[data-key="d"] { grid-area: d; }
-
-    .ijkl-btn[data-key="i"] { grid-area: i; }
-    .ijkl-btn[data-key="j"] { grid-area: j; }
-    .ijkl-btn[data-key="k"] { grid-area: k; }
-    .ijkl-btn[data-key="l"] { grid-area: l; }
-
-    /* Control buttons */
-    .control-buttons {
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      z-index: 1001;
-      display: flex;
-      gap: 10px;
+    #helpOverlay.hidden { opacity: 0; pointer-events: none; }
+    #helpCard { width: min(560px, calc(100% - 32px)); padding: 22px 24px; max-height: 84vh; overflow-y: auto; }
+    #helpCard h2 { font-size: 15px; margin-bottom: 4px; }
+    #helpCard .sub { font-size: 11.5px; color: var(--dim); margin-bottom: 16px; }
+    .helpGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; }
+    @media (max-width: 520px) { .helpGrid { grid-template-columns: 1fr; } }
+    .helpCol h3 { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1.3px; color: var(--acc1); margin-bottom: 8px; }
+    .helpRow { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--dim); padding: 3.5px 0; }
+    kbd {
+      font-family: inherit; font-size: 10.5px; color: var(--txt);
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+      border-bottom-width: 2px; border-radius: 5px; padding: 2px 7px; white-space: nowrap;
     }
-
-    .toggle-controls, .replay-btn {
-      padding: 10px 15px;
-      background: rgba(255, 255, 255, 0.1);
-      border: 2px solid rgba(255, 255, 255, 0.3);
-      color: white;
-      border-radius: 8px;
-      cursor: pointer;
-      backdrop-filter: blur(10px);
-      font-size: 14px;
-      touch-action: manipulation;
-      transition: all 0.2s ease;
-    }
-
-    .toggle-controls:hover, .replay-btn:hover {
-      background: rgba(255, 255, 255, 0.2);
-      border-color: rgba(255, 255, 255, 0.5);
-      transform: translateY(-1px);
-    }
-
-    .replay-btn {
-      background: rgba(255, 100, 100, 0.15);
-      border-color: rgba(255, 100, 100, 0.4);
-    }
-
-    .replay-btn:hover {
-      background: rgba(255, 100, 100, 0.25);
-      border-color: rgba(255, 100, 100, 0.6);
-    }
-
-    .replay-btn:active {
-      transform: scale(0.95);
-    }
-
-    .virtual-controls.hidden,
-    .virtual-controls-right.hidden {
-      display: none;
-    }
-
-    /* Multi-touch indicator */
-    .touch-indicator {
-      position: fixed;
-      top: 20px;
-      left: 20px;
-      z-index: 1001;
-      color: white;
-      background: rgba(0, 0, 0, 0.5);
-      padding: 5px 10px;
-      border-radius: 5px;
-      font-size: 12px;
-      backdrop-filter: blur(10px);
+    #helpClose {
+      margin-top: 18px; width: 100%; padding: 10px; border: 0; border-radius: 10px; cursor: pointer;
+      background: linear-gradient(135deg, var(--acc1), var(--acc2)); color: #041018;
+      font-size: 13px; font-weight: 700; font-family: inherit;
     }
   </style>
 </head>
 <body>
   <canvas id="glcanvas"></canvas>
-  
-  <!-- Multi-touch indicator -->
-  <div class="touch-indicator" id="touchIndicator">Touches: 0</div>
-  
-  <!-- Virtual Controls Left (WASD) -->
-  <div class="virtual-controls" id="virtualControls">
-    <!-- Joystick -->
-    <div class="joystick-container" data-joystick="left">
-      <div class="joystick-base"></div>
-      <div class="joystick-knob" id="joystickKnob"></div>
+  <div id="vignette"></div>
+  <div id="crosshair"></div>
+
+  <!-- ============ TOP BAR ============ -->
+  <header id="topbar" class="hud">
+    <div class="brand glass">
+      <div class="logo">◉</div>
+      <div>
+        <h1>vvideojs</h1>
+        <p>longdress-8i-VFBv2 · MPEG-DASH adaptive stream</p>
+      </div>
     </div>
-    
-    <!-- WASD Buttons -->
-    <!-- <div class="wasd-container">
-      <button class="wasd-btn" data-key="w">W</button>
-      <button class="wasd-btn" data-key="a">A</button>
-      <button class="wasd-btn" data-key="s">S</button>
-      <button class="wasd-btn" data-key="d">D</button>
-    </div> -->
-  </div>
+    <div class="top-right">
+      <button id="qualBadge" class="glass pill" title="Click to toggle Auto quality">
+        <span class="dot" id="qualDot"></span><span id="qualText">AUTO · L–</span>
+      </button>
+      <button id="btnStats" class="glass icon" title="Streaming stats">📈</button>
+      <button id="btnSettings" class="glass icon" title="Settings">⚙</button>
+      <button id="btnHelp" class="glass icon" title="Controls (H to hide UI)">?</button>
+      <button id="btnFull" class="glass icon" title="Fullscreen">⛶</button>
+    </div>
+  </header>
 
-  <!-- Virtual Controls Right (IJKL) -->
-  <div class="virtual-controls-right" id="virtualControlsRight">
-    <!-- IJKL Buttons -->
-    <!-- <div class="ijkl-container">
-      <button class="ijkl-btn" data-key="i">I</button>
-      <button class="ijkl-btn" data-key="j">J</button>
-      <button class="ijkl-btn" data-key="k">K</button>
-      <button class="ijkl-btn" data-key="l">L</button>
-    </div> -->
-    
-    <!-- Right Joystick -->
-    <div class="joystick-container" data-joystick="right">
-      <div class="joystick-base"></div>
-      <div class="joystick-knob" id="joystickKnobRight"></div>
+  <!-- ============ STATS PANEL ============ -->
+  <aside id="statsPanel" class="glass panel">
+    <h2>Streaming <span class="chip" id="autoChip">AUTO</span></h2>
+    <canvas id="spark" width="528" height="128"></canvas>
+    <div class="rows">
+      <div class="row"><span>Effective bw</span><b id="stEff">–</b></div>
+      <div class="row"><span>Network bw</span><b id="stNet">–</b></div>
+      <div class="row"><span>Fetch / decode</span><b id="stFD">–</b></div>
+      <div class="row"><span>Representation</span><b id="stRep">–</b></div>
+      <div class="row"><span>Switches</span><b id="stSw">0</b></div>
+      <div class="row"><span>FPS</span><b id="stFps">–</b></div>
+    </div>
+    <div class="buf"><span>Buffer</span><div class="track"><div id="bufFill"></div></div><b id="bufTxt">0.0s</b></div>
+  </aside>
+
+  <!-- ============ SETTINGS PANEL ============ -->
+  <aside id="settingsPanel" class="glass panel hidden-r">
+    <h2>Settings</h2>
+    <div class="ctl">
+      <label>Camera mode</label>
+      <div class="seg" id="segCam">
+        <button data-v="free" class="on">Free-fly</button>
+        <button data-v="orbit">Orbit</button>
+      </div>
+    </div>
+    <div class="ctl">
+      <label>Quality (manual override)</label>
+      <div class="seg" id="segQual"></div>
+    </div>
+    <div class="ctl">
+      <label>Point size <span id="psVal" style="color:var(--txt)">1.6</span></label>
+      <input type="range" id="ptSize" min="0.4" max="4" step="0.1" value="1.6">
+    </div>
+    <div class="ctl">
+      <label>Color mode</label>
+      <select id="colorMode">
+        <option value="0">Original (streamed colors)</option>
+        <option value="1">Height gradient</option>
+        <option value="2">Mono cyan (luma)</option>
+      </select>
+    </div>
+    <div class="ctl">
+      <label>Control sensitivity <span id="sensVal" style="color:var(--txt)">1.0</span></label>
+      <input type="range" id="sens" min="0.3" max="2" step="0.1" value="1">
+    </div>
+    <label class="check"><input type="checkbox" id="chkStats" checked> Show streaming stats</label>
+    <label class="check"><input type="checkbox" id="chkSticks"> Show virtual joysticks</label>
+  </aside>
+
+  <!-- ============ PLAYER BAR ============ -->
+  <footer id="playerbar" class="glass hud">
+    <button id="btnPlay" class="icon" title="Play/Pause (Space)">⏸</button>
+    <button id="btnReplay" class="icon" title="Replay (R)">↺</button>
+    <span id="tCur">0:00.0</span>
+    <div id="seek"><div id="seekTrack"><div id="seekFill"></div><div id="seekKnob"></div></div></div>
+    <span id="tDur">0:00.0</span>
+  </footer>
+
+  <!-- ============ JOYSTICKS ============ -->
+  <div id="stickL" class="stick hidden"><div class="knob"></div><div class="tag">MOVE</div></div>
+  <div id="stickR" class="stick hidden"><div class="knob"></div><div class="tag">LOOK</div></div>
+
+  <!-- ============ TOAST ============ -->
+  <div id="toast" class="glass"></div>
+
+  <!-- ============ HELP ============ -->
+  <div id="helpOverlay" class="hidden">
+    <div id="helpCard" class="glass">
+      <h2>Controls</h2>
+      <div class="sub">Adaptive DASH streaming of a dynamic point cloud — quality follows measured bandwidth (incl. decode cost).</div>
+      <div class="helpGrid">
+        <div class="helpCol">
+          <h3>Desktop</h3>
+          <div class="helpRow"><span>Look around</span><kbd>drag mouse</kbd></div>
+          <div class="helpRow"><span>Move</span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+          <div class="helpRow"><span>Down / up</span><kbd>E</kbd><kbd>Q</kbd></div>
+          <div class="helpRow"><span>Sprint</span><kbd>Shift</kbd></div>
+          <div class="helpRow"><span>Dolly in/out</span><kbd>scroll</kbd></div>
+          <div class="helpRow"><span>Play / pause</span><kbd>Space</kbd></div>
+          <div class="helpRow"><span>Replay</span><kbd>R</kbd></div>
+          <div class="helpRow"><span>Quality L0–L4</span><kbd>1</kbd>…<kbd>5</kbd></div>
+          <div class="helpRow"><span>Hide UI / help</span><kbd>H</kbd><kbd>?</kbd></div>
+        </div>
+        <div class="helpCol">
+          <h3>Touch</h3>
+          <div class="helpRow"><span>Move</span><kbd>left stick</kbd></div>
+          <div class="helpRow"><span>Look</span><kbd>right stick</kbd></div>
+          <div class="helpRow"><span>Quick look</span><kbd>1-finger drag</kbd></div>
+          <div class="helpRow"><span>Dolly in/out</span><kbd>pinch</kbd></div>
+        </div>
+      </div>
+      <button id="helpClose">Got it — let me explore</button>
     </div>
   </div>
 
-  <!-- Control Buttons -->
-  <div class="control-buttons">
-    <button class="toggle-controls" id="toggleControls">Hide Controls</button>
-    <button class="replay-btn" id="replayBtn">🔄 Replay</button>
-  </div>
-
-  <!-- Scripts -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/gl-matrix/2.8.1/gl-matrix-min.js"></script>
-  
-  <script>
-    // Multi-touch Virtual Controls Handler
-    class VirtualControls {
-      constructor() {
-        this.activeKeys = new Set();
-        this.activeTouches = new Map(); // Track touch IDs and their associated joysticks
-        
-        // Joystick elements
-        this.leftJoystickKnob = document.getElementById('joystickKnob');
-        this.leftJoystickContainer = document.querySelector('[data-joystick="left"]');
-        this.rightJoystickKnob = document.getElementById('joystickKnobRight');
-        this.rightJoystickContainer = document.querySelector('[data-joystick="right"]');
-        
-        // Touch indicator
-        this.touchIndicator = document.getElementById('touchIndicator');
-        
-        // Initialize all controls
-        this.initializeJoysticks();
-        this.initializeButtons();
-        this.initializeToggle();
-        
-        // Prevent default touch behaviors
-        document.addEventListener('touchstart', (e) => {
-          // Only prevent default if touching control elements
-          if (this.isTouchingControls(e.target)) {
-            e.preventDefault();
-          }
-        }, { passive: false });
-        
-        document.addEventListener('touchmove', (e) => {
-          if (this.activeTouches.size > 0) {
-            e.preventDefault();
-          }
-        }, { passive: false });
-      }
-
-      isTouchingControls(element) {
-        return element.closest('.virtual-controls') || 
-               element.closest('.virtual-controls-right') ||
-               element.closest('.toggle-controls');
-      }
-
-      initializeJoysticks() {
-        // Use unified touch event handlers for both joysticks
-        document.addEventListener('touchstart', (e) => this.handleTouchStart(e), { passive: false });
-        document.addEventListener('touchmove', (e) => this.handleTouchMove(e), { passive: false });
-        document.addEventListener('touchend', (e) => this.handleTouchEnd(e), { passive: false });
-        document.addEventListener('touchcancel', (e) => this.handleTouchEnd(e), { passive: false });
-        
-        // Mouse support for desktop testing
-        this.leftJoystickKnob.addEventListener('mousedown', (e) => this.startMouseJoystick(e, 'left'));
-        this.rightJoystickKnob.addEventListener('mousedown', (e) => this.startMouseJoystick(e, 'right'));
-        document.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-        document.addEventListener('mouseup', (e) => this.handleMouseUp(e));
-        
-        this.mouseJoystick = null;
-      }
-
-      handleTouchStart(e) {
-        for (let touch of e.changedTouches) {
-          const element = document.elementFromPoint(touch.clientX, touch.clientY);
-          const joystickContainer = element?.closest('.joystick-container');
-          
-          if (joystickContainer) {
-            const joystickType = joystickContainer.dataset.joystick;
-            this.activeTouches.set(touch.identifier, {
-              type: joystickType,
-              container: joystickContainer,
-              knob: joystickType === 'left' ? this.leftJoystickKnob : this.rightJoystickKnob,
-              keys: joystickType === 'left' ? ['w', 'a', 's', 'd'] : ['i', 'j', 'k', 'l']
-            });
-          }
-        }
-        this.updateTouchIndicator();
-      }
-
-      handleTouchMove(e) {
-        for (let touch of e.changedTouches) {
-          const joystickData = this.activeTouches.get(touch.identifier);
-          if (joystickData) {
-            this.updateJoystickPosition(touch.clientX, touch.clientY, joystickData);
-          }
-        }
-      }
-
-      handleTouchEnd(e) {
-        for (let touch of e.changedTouches) {
-          const joystickData = this.activeTouches.get(touch.identifier);
-          if (joystickData) {
-            this.resetJoystick(joystickData);
-            this.activeTouches.delete(touch.identifier);
-          }
-        }
-        this.updateTouchIndicator();
-      }
-
-      startMouseJoystick(e, side) {
-        e.preventDefault();
-        this.mouseJoystick = {
-          type: side,
-          container: side === 'left' ? this.leftJoystickContainer : this.rightJoystickContainer,
-          knob: side === 'left' ? this.leftJoystickKnob : this.rightJoystickKnob,
-          keys: side === 'left' ? ['w', 'a', 's', 'd'] : ['i', 'j', 'k', 'l']
-        };
-      }
-
-      handleMouseMove(e) {
-        if (this.mouseJoystick) {
-          this.updateJoystickPosition(e.clientX, e.clientY, this.mouseJoystick);
-        }
-      }
-
-      handleMouseUp(e) {
-        if (this.mouseJoystick) {
-          this.resetJoystick(this.mouseJoystick);
-          this.mouseJoystick = null;
-        }
-      }
-
-      updateJoystickPosition(clientX, clientY, joystickData) {
-        const containerRect = joystickData.container.getBoundingClientRect();
-        const centerX = containerRect.left + containerRect.width / 2;
-        const centerY = containerRect.top + containerRect.height / 2;
-        
-        const deltaX = clientX - centerX;
-        const deltaY = clientY - centerY;
-        const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
-        const maxDistance = 40; // Max distance from center
-        
-        let x = deltaX;
-        let y = deltaY;
-        
-        if (distance > maxDistance) {
-          x = (deltaX / distance) * maxDistance;
-          y = (deltaY / distance) * maxDistance;
-        }
-        
-        joystickData.knob.style.transform = `translate(${x}px, ${y}px)`;
-        
-        // Convert to key commands
-        this.updateKeysFromJoystick(x, y, joystickData.keys, joystickData.type);
-      }
-
-      resetJoystick(joystickData) {
-        joystickData.knob.style.transform = 'translate(-50%, -50%)';
-        this.clearJoystickKeys(joystickData.keys);
-      }
-
-      updateKeysFromJoystick(x, y, keys, joystickType) {
-        const threshold = 15;
-        
-        // Clear previous joystick keys for this specific joystick
-        this.clearJoystickKeys(keys);
-        
-        // Add new keys based on position
-        if (Math.abs(y) > threshold) {
-          if (y < 0) this.simulateKeyPress(keys[0]); // Up key (W or I)
-          else this.simulateKeyPress(keys[2]); // Down key (S or K)
-        }
-        
-        if (Math.abs(x) > threshold) {
-          if (x < 0) this.simulateKeyPress(keys[1]); // Left key (A or J)
-          else this.simulateKeyPress(keys[3]); // Right key (D or L)
-        }
-      }
-
-      clearJoystickKeys(keys) {
-        keys.forEach(key => {
-          if (this.activeKeys.has(key)) {
-            this.simulateKeyRelease(key);
-          }
-        });
-      }
-
-      initializeButtons() {
-        const buttons = document.querySelectorAll('.wasd-btn, .ijkl-btn');
-        
-        buttons.forEach(btn => {
-          const key = btn.dataset.key;
-          
-          // Mouse events
-          btn.addEventListener('mousedown', (e) => {
-            e.preventDefault();
-            this.simulateKeyPress(key);
-            btn.classList.add('pressed');
-          });
-          
-          btn.addEventListener('mouseup', () => {
-            this.simulateKeyRelease(key);
-            btn.classList.remove('pressed');
-          });
-          
-          btn.addEventListener('mouseleave', () => {
-            this.simulateKeyRelease(key);
-            btn.classList.remove('pressed');
-          });
-          
-          // Touch events
-          btn.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            this.simulateKeyPress(key);
-            btn.classList.add('pressed');
-          });
-          
-          btn.addEventListener('touchend', (e) => {
-            e.preventDefault();
-            this.simulateKeyRelease(key);
-            btn.classList.remove('pressed');
-          });
-          
-          btn.addEventListener('touchcancel', (e) => {
-            e.preventDefault();
-            this.simulateKeyRelease(key);
-            btn.classList.remove('pressed');
-          });
-        });
-      }
-
-      initializeToggle() {
-        const toggleBtn = document.getElementById('toggleControls');
-        const replayBtn = document.getElementById('replayBtn');
-        const leftControls = document.getElementById('virtualControls');
-        const rightControls = document.getElementById('virtualControlsRight');
-        
-        // Toggle controls visibility
-        toggleBtn.addEventListener('click', () => {
-          leftControls.classList.toggle('hidden');
-          rightControls.classList.toggle('hidden');
-          toggleBtn.textContent = leftControls.classList.contains('hidden') ? 
-            'Show Controls' : 'Hide Controls';
-        });
-
-        // Replay button - properly reloads the entire page
-        replayBtn.addEventListener('click', () => {
-          replayBtn.textContent = '🔄 Reloading...';
-          replayBtn.disabled = true;
-          
-          // Add a small delay for visual feedback, then reload the entire page
-          setTimeout(() => {
-            window.location.reload();
-          }, 300);
-        });
-      }
-
-      updateTouchIndicator() {
-        this.touchIndicator.textContent = `Touches: ${this.activeTouches.size}`;
-      }
-
-      simulateKeyPress(key) {
-        if (this.activeKeys.has(key)) return;
-        
-        this.activeKeys.add(key);
-        
-        // Dispatch keydown event
-        const event = new KeyboardEvent('keydown', {
-          key: key,
-          code: `Key${key.toUpperCase()}`,
-          bubbles: true
-        });
-        document.dispatchEvent(event);
-      }
-
-      simulateKeyRelease(key) {
-        if (!this.activeKeys.has(key)) return;
-        
-        this.activeKeys.delete(key);
-        
-        // Dispatch keyup event
-        const event = new KeyboardEvent('keyup', {
-          key: key,
-          code: `Key${key.toUpperCase()}`,
-          bubbles: true
-        });
-        document.dispatchEvent(event);
-      }
-    }
-
-    // Initialize virtual controls when page loads
-    document.addEventListener('DOMContentLoaded', () => {
-      new VirtualControls();
-    });
-  </script>
-  
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
